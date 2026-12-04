@@ -1,0 +1,126 @@
+{
+  "id": "soulkit",
+  "name": "soulkit",
+  "version": "0.3.0",
+  "apiVersion": 2,
+  "description": "把 soulkit 的人格卡接成桥接的人格来源，并把它的检索记忆注入唤醒、把会话写回 soulkit。",
+  "tags": ["soulkit", "persona", "memory"],
+  "files": {
+    "main": "index.mjs",
+    "icon": "icon.svg",
+    "detail": "GUIDE.md",
+    "console": "console/index.html"
+  },
+  "permissions": ["persona:provide", "prompt:provide", "http:request", "state:store", "console:page"],
+  "hooks": ["onInbound", "onAfterSend", "onShutdown"],
+  "prompt": {
+    "blocks": [
+      {
+        "id": "soulkit",
+        "tag": "memory",
+        "priority": 200,
+        "timing": "on-change",
+        "profiles": ["context"],
+        "maxChars": 2000
+      }
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "baseUrl": {
+        "type": "string",
+        "format": "uri",
+        "title": "soulkit 地址",
+        "default": "http://127.0.0.1:3110",
+        "description": "soulkit 服务的根地址；不可用时人格回落 roles/*.md、记忆段不注入。"
+      },
+      "world": {
+        "type": "string",
+        "title": "世界线",
+        "default": "main",
+        "description": "读取哪一条世界线的人格卡。"
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "title": "人格请求超时",
+        "default": 1200,
+        "minimum": 200,
+        "maximum": 5000,
+        "description": "单次读取人格卡的等待上限，超时即回落。"
+      },
+      "memory": {
+        "type": "object",
+        "title": "记忆注入",
+        "properties": {
+          "view": {
+            "type": "enum",
+            "title": "检索视角",
+            "enum": ["self", "full"],
+            "default": "self",
+            "description": "self 只查当前会话相关的切面，full 查全部记忆。"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "title": "检索超时",
+            "default": 900,
+            "minimum": 200,
+            "maximum": 5000,
+            "description": "单次检索的等待上限，超时保留上一份结果。"
+          },
+          "maxChars": {
+            "type": "integer",
+            "title": "注入上限",
+            "default": 1200,
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "记忆段最多注入多少字；0 表示不注入。"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ingest": {
+        "type": "object",
+        "title": "会话写回",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "启用写回",
+            "default": false,
+            "description": "把会话里的用户与助手文本批量写给 soulkit；关闭时一行都不发。"
+          },
+          "maxQueue": {
+            "type": "integer",
+            "title": "队列上限",
+            "default": 200,
+            "minimum": 10,
+            "maximum": 2000
+          },
+          "batchSize": {
+            "type": "integer",
+            "title": "单批条数",
+            "default": 40,
+            "minimum": 1,
+            "maximum": 200
+          },
+          "flushIntervalMs": {
+            "type": "integer",
+            "title": "发送间隔",
+            "default": 1500,
+            "minimum": 500,
+            "maximum": 60000
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "title": "写回超时",
+            "default": 5000,
+            "minimum": 300,
+            "maximum": 30000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "additionalProperties": false
+  }
+}
