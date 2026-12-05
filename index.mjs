@@ -71,13 +71,12 @@ function truncate(text, max) {
   return value.slice(0, end);
 }
 
-// 兼容几代返回形状：新版本给 text，旧版本给 block / block.text。
 function recallText(payload) {
-  if (!payload || typeof payload !== 'object') return '';
-  if (typeof payload.text === 'string') return payload.text;
-  if (typeof payload.block === 'string') return payload.block;
-  if (payload.block && typeof payload.block.text === 'string') return payload.block.text;
-  return '';
+  const facts = Array.isArray(payload?.facts) ? payload.facts : [];
+  const lines = facts.map((fact) => String(fact?.text ?? '').trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const name = String(payload?.character?.name ?? '').trim();
+  return (name ? `${name}的记忆：\n` : '') + lines.join('\n');
 }
 
 function soulView(soul) {
