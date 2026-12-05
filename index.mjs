@@ -293,7 +293,8 @@ export async function activate(ctx) {
   ctx.prompt.registerBlock({
     id: 'soulkit',
     label: 'soulkit 记忆',
-    tag: 'memory',
+    tag: 'soulkit',
+  into: 'memory',
     timing: 'on-change',
     priority: 200,
     profiles: ['context'],

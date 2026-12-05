@@ -1,27 +1,44 @@
 {
   "id": "soulkit",
   "name": "soulkit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "apiVersion": 2,
   "description": "把 soulkit 的人格卡接成桥接的人格来源，并把它的检索记忆注入唤醒、把会话写回 soulkit。",
-  "tags": ["soulkit", "persona", "memory"],
+  "tags": [
+    "soulkit",
+    "persona",
+    "memory"
+  ],
   "files": {
     "main": "index.mjs",
     "icon": "icon.svg",
     "detail": "GUIDE.md",
     "console": "console/index.html"
   },
-  "permissions": ["persona:provide", "prompt:provide", "http:request", "state:store", "console:page"],
-  "hooks": ["onInbound", "onAfterSend", "onShutdown"],
+  "permissions": [
+    "persona:provide",
+    "prompt:provide",
+    "http:request",
+    "state:store",
+    "console:page"
+  ],
+  "hooks": [
+    "onInbound",
+    "onAfterSend",
+    "onShutdown"
+  ],
   "prompt": {
     "blocks": [
       {
         "id": "soulkit",
-        "tag": "memory",
+        "tag": "soulkit",
         "priority": 200,
         "timing": "on-change",
-        "profiles": ["context"],
-        "maxChars": 2000
+        "profiles": [
+          "context"
+        ],
+        "maxChars": 2000,
+        "into": "memory"
       }
     ]
   },
@@ -56,7 +73,10 @@
           "view": {
             "type": "enum",
             "title": "检索视角",
-            "enum": ["self", "full"],
+            "enum": [
+              "self",
+              "full"
+            ],
             "default": "self",
             "description": "self 只查当前会话相关的切面，full 查全部记忆。"
           },
