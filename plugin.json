@@ -1,8 +1,8 @@
 {
   "id": "soulkit",
   "name": "soulkit",
-  "version": "0.3.2",
-  "apiVersion": 2,
+  "version": "0.3.3",
+  "apiVersion": 3,
   "description": "把 soulkit 的人格卡接成桥接的人格来源，并把它的检索记忆注入唤醒、把会话写回 soulkit。",
   "tags": [
     "soulkit",
@@ -31,14 +31,12 @@
     "blocks": [
       {
         "id": "soulkit",
-        "tag": "soulkit",
-        "priority": 200,
-        "timing": "on-change",
-        "profiles": [
-          "context"
-        ],
-        "maxChars": 2000,
-        "into": "memory"
+        "label": "soulkit 记忆",
+        "when": {
+          "profiles": [
+            "context"
+          ]
+        }
       }
     ]
   },

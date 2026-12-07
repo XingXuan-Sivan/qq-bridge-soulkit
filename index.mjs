@@ -289,15 +289,10 @@ export async function activate(ctx) {
     recallAt.set(key, Date.now());
   }
 
-  ctx.prompt.registerBlock({
+  ctx.prompt.register({
     id: 'soulkit',
     label: 'soulkit 记忆',
-    tag: 'soulkit',
-  into: 'memory',
-    timing: 'on-change',
-    priority: 200,
     profiles: ['context'],
-    maxChars: BLOCK_MAX_CHARS,
     // 同步渲染：只读缓存。缓存由 onInbound 预取，新会话的第一条消息也会先取再唤醒。
     render: ({ key }) => truncate(recallCache.get(key) ?? '', injectMax),
   });
