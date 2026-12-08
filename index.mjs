@@ -8,6 +8,8 @@
 //      块渲染是同步的，所以检索在 onInbound 里预取、块只读缓存；失败保留上一份。
 //   3) 写回：把会话里的用户/助手文本攒成事件，批量 POST `/api/ingest`，
 //      队列落插件状态、默认关闭。
+import { createHash } from 'node:crypto';
+
 const DEFAULT_BASE_URL = 'http://127.0.0.1:3110';
 const DEFAULT_TIMEOUT_MS = 1200;
 const DEFAULT_RECALL_TIMEOUT_MS = 900;
@@ -69,6 +71,26 @@ function truncate(text, max) {
   const code = value.charCodeAt(end - 1);
   if (code >= 0xd800 && code <= 0xdbff) end -= 1;
   return value.slice(0, end);
+}
+
+// 桥接的钩子载荷里没有 QQ 消息 id（src/bridge.js 的 onInbound 只给
+// key/text/userId/at/backfill），而 soulkit 用 `platform|messageId` 做去重键，
+// 没有它同一批重投就会变成重复事件。这里用内容指纹冒充稳定 id：
+// 同一条队列项重投时指纹不变，去重才生效；不同消息几乎不会撞。
+function messageFingerprint(parts) {
+  const digest = createHash('sha1').update(parts.join('\u0001')).digest('hex');
+  return `bridge-${digest.slice(0, 24)}`;
+}
+
+/** 把 soulkit 的错误体压成一行，够贴进 /status 就行。 */
+function summarizeError(json) {
+  if (!json) return '';
+  try {
+    const text = typeof json === 'string' ? json : JSON.stringify(json);
+    return text.slice(0, 200);
+  } catch {
+    return '';
+  }
 }
 
 function recallText(payload) {
@@ -306,12 +328,27 @@ export async function activate(ctx) {
   let queue = Array.isArray(stored?.queue) ? stored.queue.slice(-INGEST_DEFAULTS.maxQueue) : [];
   let timer = null;
   let flushing = false;
-  const ingestStats = { sent: 0, failed: 0, lastError: '', lastAt: 0 };
+  // 计数要落盘：进程被 launcher 重启后还能看到「发出去多少、丢了多少」，
+  // 否则排查写回停摆只能靠猜。
+  const ingestStats = {
+    sent: 0,
+    dropped: 0,
+    failed: 0,
+    skippedBackfill: 0,
+    lastAccepted: 0,
+    lastDuplicates: 0,
+    lastUnbound: 0,
+    lastInternal: 0,
+    lastStatus: 0,
+    lastError: '',
+    lastAt: 0,
+    ...(stored?.stats && typeof stored.stats === 'object' ? stored.stats : {}),
+  };
 
   const ingestConfig = () => normalizeIngest(ctx.config.ingest);
 
   function persist() {
-    ctx.state.write('ingest', { queue });
+    ctx.state.write('ingest', { queue, stats: ingestStats });
   }
 
   function eventOf({ key, role, text, ts, userId }) {
@@ -320,15 +357,23 @@ export async function activate(ctx) {
     const body = String(text ?? '').slice(0, 4000);
     if (!body.trim()) return null;
     const platform = /^([a-z][a-z0-9-]{0,15}):/.exec(String(key ?? ''))?.[1] ?? '';
+    const at = Number(ts) || Date.now();
+    const eventRole = role === 'assistant' ? 'assistant' : 'user';
+    // 助手的话没有「发送者账号」；用户的话必须有，soulkit 用它做发送者身份。
+    const senderId = eventRole === 'user' ? String(userId ?? 'unknown') : null;
     return {
       platform,
       chat,
-      ts: Number(ts) || Date.now(),
-      role: role === 'assistant' ? 'assistant' : 'user',
+      ts: at,
+      role: eventRole,
       text: body,
-      sender: { account: String(userId ?? 'unknown'), displayName: '' },
+      sender: senderId ? { account: senderId, displayName: '' } : {},
+      senderId,
       origin: platform,
-      sourceId: '',
+      // soulkit 用 (platform|messageId) 去重；桥接没有真实消息 id，用内容指纹。
+      messageId: messageFingerprint([platform, chat, String(at), eventRole, senderId ?? '', body]),
+      // internal 由 soulkit 服务端判定（运行期旁白），客户端只声明来源。
+      source: { kind: 'bridge' },
     };
   }
 
@@ -355,21 +400,37 @@ export async function activate(ctx) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ events: batch }),
       });
-      if (!response || response.status >= 400) {
+      const status = Number(response?.status ?? 0);
+      if (!response || status >= 400) {
         ingestStats.failed += 1;
         ingestStats.lastAt = Date.now();
-        ingestStats.lastError = `HTTP ${response?.status ?? '?'}`;
+        ingestStats.lastStatus = status;
+        ingestStats.lastError = `HTTP ${status || '?'} ${summarizeError(response?.json)}`.trim();
+        // 4xx 是载荷/schema 问题：原样重投只会永久堵住队列（每轮撞同一次 400），
+        // 整批丢掉并记账；5xx / 超时算服务端瞬时故障，保留重试。
+        if (status >= 400 && status < 500) {
+          queue.splice(0, batch.length);
+          ingestStats.dropped += batch.length;
+          persist();
+        }
         return;
       }
       // 成功才删：失败留在队列里，下一轮再试。
       queue.splice(0, batch.length);
-      persist();
+      const result = response?.json ?? {};
       ingestStats.sent += batch.length;
+      ingestStats.lastAccepted = Number(result.accepted) || 0;
+      ingestStats.lastDuplicates = Number(result.duplicates) || 0;
+      ingestStats.lastUnbound = Number(result.unboundDropped) || 0;
+      ingestStats.lastInternal = Number(result.internal) || 0;
       ingestStats.lastAt = Date.now();
+      ingestStats.lastStatus = status;
       ingestStats.lastError = '';
+      persist();
     } catch (error) {
       ingestStats.failed += 1;
       ingestStats.lastAt = Date.now();
+      ingestStats.lastStatus = 0;
       ingestStats.lastError = String(error?.message ?? error);
     } finally {
       flushing = false;
@@ -405,7 +466,12 @@ export async function activate(ctx) {
     hooks: {
       async onInbound({ key, text, userId, at, backfill }) {
         if (!key) return undefined;
-        if (backfill) return undefined;
+        // 断线补收的消息时间戳已经失真（载荷里 at 是「现在」），且一次性可能几十条，
+        // 写回会把这些旧对话全挤到当下；跳过但记数，方便确认「补收被放弃了多少」。
+        if (backfill) {
+          ingestStats.skippedBackfill += 1;
+          return undefined;
+        }
         enqueue({ key, role: 'user', text, ts: at, userId });
         const last = recallAt.get(key) ?? 0;
         if (recallCache.has(key) && Date.now() - last < RECALL_MIN_INTERVAL_MS) return undefined;
