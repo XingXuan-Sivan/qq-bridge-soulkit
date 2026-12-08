@@ -72,6 +72,10 @@ function truncate(text, max) {
 }
 
 function recallText(payload) {
+  // soulkit 的成品 text 就是这一段；不要在桥接侧重排或再包一层标题。
+  if (typeof payload?.text === 'string' && payload.text.trim()) return payload.text;
+  if (typeof payload?.block?.text === 'string' && payload.block.text.trim()) return payload.block.text;
+  // 旧形状兜底：只有没有成品 text 时才从 facts 拼。
   const facts = Array.isArray(payload?.facts) ? payload.facts : [];
   const lines = facts.map((fact) => String(fact?.text ?? '').trim()).filter(Boolean);
   if (!lines.length) return '';
@@ -294,7 +298,7 @@ export async function activate(ctx) {
     label: 'soulkit 记忆',
     profiles: ['context'],
     // 同步渲染：只读缓存。缓存由 onInbound 预取，新会话的第一条消息也会先取再唤醒。
-    render: ({ key }) => truncate(recallCache.get(key) ?? '', injectMax),
+    render: ({ key }) => recallCache.get(key) ?? '',
   });
 
   // ── 3) 会话写回 ──────────────────────────────────────────────
