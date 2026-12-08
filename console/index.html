@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>soulkit</title>
+  <!-- 主题由父页面写入 data-theme；theme-boot 只在直接打开这一页时兜底。 -->
   <script src="/console/js/theme-boot.js"></script>
   <link rel="stylesheet" href="/console/css/tokens.css">
   <link rel="stylesheet" href="/console/css/base.css">
@@ -15,9 +16,12 @@
   <link rel="stylesheet" href="/console/components/tag/tag.css">
 </head>
 <body class="console-embed">
-  <main class="page-stack" data-page="soulkit">
-    <div id="soulkitCards" class="page-stack"></div>
-  </main>
+  <!-- 与系统页面同一套页面模型：.page 根 + .stack-page 宿主编排，卡片由 page.js 生成，页面自己不画外壳。
+       不要用 <main> 当根：控制台的 main 规则（padding 38/40、max-width 1514、overflow-y:auto）是给外壳内容区的，
+       套进插件页会让页面多出内边距和第二条滚动条。 -->
+  <div class="page" data-page="soulkit">
+    <div id="soulkitCards" class="stack-page"></div>
+  </div>
   <script type="module" src="./page.js"></script>
 </body>
 </html>
